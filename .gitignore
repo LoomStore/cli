@@ -7,3 +7,25 @@
 *.out
 *.update.*
 .loomstore-*
+
+# Local agent instructions
+AGENTS.md
+AGENTS.override.md
+AGENTS.local.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+GEMINI.local.md
+.agents/
+**/.codex/rules/
+**/.claude/rules/
+**/.cursor/rules/
+**/.windsurf/rules/
+.cursorrules
+.windsurfrules
+.clinerules
+.roorules*
+**/.roo/rules*/
+.github/copilot-instructions.md
+.github/instructions/
+.github/agents/

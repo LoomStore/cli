@@ -1,10 +1,10 @@
 <div align="center">
   <h1>LoomStore CLI</h1>
   <p><strong>在终端里找 Telegram Loom 扩展</strong></p>
-  <p><a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_UK.md">Українська</a> · <a href="README_ZH_CN.md">简体中文</a></p>
+  <p><a href="README.md">English</a> | <a href="README_RU.md">Русский</a> | <a href="README_UK.md">Українська</a> | <a href="README_ZH_CN.md">简体中文</a></p>
 </div>
 
-LoomStore CLI 现在能做三件事：去 [LoomStore](https://loomstore.com) 找扩展，把文件下载下来，或者看看你已经在用的扩展有没有新版本。
+用 LoomStore CLI，可以去 [LoomStore](https://loomstore.com) 找扩展，把文件下载下来，或者看看你已经在用的扩展有没有新版本。
 
 ## 怎么安装
 
@@ -59,6 +59,8 @@ make build-prod
 
 ## 找扩展、下文件、查版本
 
+直接运行 `loom` 或 `loomstore` 就能打开菜单。用方向键移动，Enter 选择，Esc 返回。如果已经知道要做什么，直接运行对应的命令就能打开相应页面。确认、进度和结果都留在菜单里。`version` 和 `help` 仍然输出普通文本。
+
 ~~~sh
 loomstore search
 loomstore search --type design
@@ -72,7 +74,25 @@ loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
 
 选项放在搜索词、slug 或版本列表前面。
 
-**更新 Telegram 本身（计划中）。** 我们想给 Mac 加一条单独的命令，在 Telegram 自带的更新功能报错时，也能把应用更新到新版本。
+## 更新 Telegram 本身
+
+如果 Telegram 自带的更新功能报错，先运行 `loom update-telegram --check`，看看 CLI 找到的是哪一份 Telegram，以及对应渠道有没有新版本。运行 `loom update-telegram` 就能看到新版的更新说明。按 Enter 开始更新，或者按 Esc 在下载前取消。CLI 会先验证下载的更新包，再自动关闭这份 Telegram 和它的后台进程。如果 Telegram 原先开着，更新后会重新打开。
+
+CLI 会在 `/Applications`、`~/Applications` 和 Spotlight 里查找 Telegram，默认选择找到的最新版本。如果装了不止一份，可以用 `--app` 指定要更新的那份。正式版沿用正式渠道，测试版沿用测试渠道。更新包来自 Telegram 官方更新源，CLI 会在替换应用前验证归档和应用的签名。从 Mac App Store 安装的版本继续通过 App Store 更新。
+
+~~~sh
+loom update-telegram --check
+loom update-telegram --app "/Applications/Telegram.app"
+~~~
+
+### 换成另一个 Telegram 构建
+
+可以在菜单里选 **Choose a Telegram version**，也可以用 `rollback-telegram --list` 查看列表。安装时指定版本号或构建号。如果多个构建共用同一个版本号，就用构建号选定其中一个。下载前依然会显示更新说明，Enter 确认，Esc 取消。可选的都是 Telegram 在当前渠道的官方更新源里仍然提供的构建。
+
+~~~sh
+loom rollback-telegram --list
+loom rollback-telegram BUILD
+~~~
 
 ## 如果你在本地跑 LoomStore
 

@@ -70,7 +70,7 @@ func (c *catalogClient) download(ctx context.Context, slug, dir string) (string,
 	if err != nil {
 		return "", fmt.Errorf("download %q: %w", slug, err)
 	}
-	return saveArtifact(dir, name, res.Body, res.ContentLength)
+	return saveArtifact(ctx, dir, name, res.Body, res.ContentLength)
 }
 
 func artifactFilename(header string, address *url.URL, hosted bool) (string, error) {
@@ -92,7 +92,7 @@ func artifactFilename(header string, address *url.URL, hosted bool) (string, err
 	return name, nil
 }
 
-func saveArtifact(dir, name string, body io.Reader, length int64) (string, error) {
+func saveArtifact(ctx context.Context, dir, name string, body io.Reader, length int64) (string, error) {
 	dst := filepath.Join(dir, name)
 	tmp, err := os.CreateTemp(dir, ".loomstore-*")
 	if err != nil {
@@ -100,7 +100,7 @@ func saveArtifact(dir, name string, body io.Reader, length int64) (string, error
 	}
 	defer os.Remove(tmp.Name())
 
-	written, copyErr := io.Copy(tmp, body)
+	written, copyErr := copyTransfer(ctx, tmp, body, name, length)
 	closeErr := tmp.Close()
 	if copyErr != nil {
 		return "", fmt.Errorf("save artifact: %w", copyErr)

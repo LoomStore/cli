@@ -13,6 +13,8 @@ import (
 	"text/tabwriter"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/term"
 )
 
 const version = "0.1.0"
@@ -25,9 +27,13 @@ const help = `LoomStoreCLI searches the LoomStore catalog and downloads publishe
 loom is a short alias for loomstore.
 
 Usage:
+  loomstore
   loomstore search   [--env local|prod] [--type all|plugin|design] [--lang en|ru] [--limit N] [query...]
   loomstore download [--env local|prod] [--output-dir DIR] <slug>
   loomstore outdated [--env local|prod] <slug=version>...
+  loomstore update-telegram [--check] [--app PATH]
+  loomstore rollback-telegram [--app PATH] <version-or-build>
+  loomstore rollback-telegram [--app PATH] --list
   loomstore install
   loomstore version
   loomstore --version
@@ -46,15 +52,36 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	args := os.Args[1:]
+	if interactiveCommand(args, os.Stdout) {
+		if err := runTUI(ctx, os.Stdout, args); err != nil {
+			fmt.Fprintln(os.Stderr, friendlyError("", err))
+			os.Exit(1)
+		}
+		return
+	}
+	stopTransfers := func() {}
+	if len(args) > 0 && term.IsTerminal(os.Stderr.Fd()) {
+		width, _, _ := term.GetSize(os.Stderr.Fd())
+		if width > 0 {
+			ctx, stopTransfers = showTerminalTransfers(ctx, os.Stderr, width)
+		}
+	}
 	notice := startUpdateCheck(ctx, args)
 	err := run(ctx, args, os.Stdout, os.Stderr)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-	}
+	var updateMessage string
 	if notice != nil {
-		if message := <-notice; message != "" {
-			fmt.Fprintln(os.Stderr, message)
+		updateMessage = <-notice
+	}
+	stopTransfers()
+	if err != nil {
+		command := ""
+		if len(args) > 0 {
+			command = args[0]
 		}
+		fmt.Fprintln(os.Stderr, friendlyError(command, err))
+	}
+	if updateMessage != "" {
+		fmt.Fprintln(os.Stderr, updateMessage)
 	}
 	if err != nil {
 		os.Exit(1)
@@ -73,6 +100,12 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 		return err
 	case "--version", "version":
 		_, err := fmt.Fprintf(out, "loomstore %s (%s)\n", version, buildNumber)
+		return err
+	case "update-telegram", "rollback-telegram":
+		plan, err := prepareTelegramAction(ctx, args, out, stderr)
+		if plan != nil {
+			return errors.New("Telegram installation requires confirmation in an interactive terminal")
+		}
 		return err
 	case "install":
 		return runInstall(args[1:], out, stderr)
@@ -153,7 +186,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 
 func printSearch(out io.Writer, matches []addon, env string) error {
 	if len(matches) == 0 {
-		_, err := fmt.Fprintln(out, "No matching add-ons.")
+		_, err := fmt.Fprintln(out, "No add-ons matched that search :-(")
 		return err
 	}
 	table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)

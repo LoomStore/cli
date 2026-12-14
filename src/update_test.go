@@ -49,13 +49,17 @@ func TestAutomaticUpdate(t *testing.T) {
 					}
 					return testResponse(req, 200, fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte("new binary")), asset)), nil
 				case base + asset:
-					return testResponse(req, 200, test.artifact), nil
+					res := testResponse(req, 200, test.artifact)
+					res.ContentLength = int64(len(test.artifact))
+					return res, nil
 				default:
 					t.Fatalf("unexpected URL %s", req.URL)
 					return nil, nil
 				}
 			})}
-			notice := updateNotice(context.Background(), client, client, "LoomStore/cli", file)
+			group := &transfers{}
+			ctx := context.WithValue(context.Background(), transferContextKey{}, group)
+			notice := updateNotice(ctx, client, client, "LoomStore/cli", file)
 			if (test.want == "" && notice != "") || !strings.Contains(notice, test.want) {
 				t.Fatalf("unexpected notice: %s", notice)
 			}
@@ -63,6 +67,10 @@ func TestAutomaticUpdate(t *testing.T) {
 			want := "old binary"
 			if test.name == "newer" {
 				want = "new binary"
+				files := group.snapshot()
+				if len(files) != 1 || files[0].name != asset || files[0].received != int64(len(want)) || files[0].total != int64(len(want)) || files[0].done.IsZero() {
+					t.Fatalf("self-update download progress = %+v", files)
+				}
 			}
 			if err != nil || string(data) != want {
 				t.Fatalf("binary = %q, %v", data, err)

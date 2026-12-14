@@ -47,14 +47,14 @@ release-prod:
 	cd "$(BIN_DIR)/prod" && shasum -a 256 loomstore-darwin-arm64 loomstore-darwin-amd64 > checksums.txt
 
 install: build-prod
-	"$(BIN_DIR)/loomstore-prod" install --bin-dir "$(INSTALL_DIR)"
+	"$(BIN_DIR)/loomstore-prod" install --bin-dir "$(INSTALL_DIR)" </dev/null
 
 smoke: build-test
 	@set -eu; tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
-		"$(BIN_DIR)/loomstore" search --env local weather; \
-		"$(BIN_DIR)/loomstore" download --env local --output-dir "$$tmp" weather; \
+		"$(BIN_DIR)/loomstore" search --env local weather </dev/null; \
+		"$(BIN_DIR)/loomstore" download --env local --output-dir "$$tmp" weather </dev/null; \
 		unzip -tq "$$tmp/weather-source.zip"; \
-		"$(BIN_DIR)/loomstore" outdated --env local weather=0.1 hide-news-tab=0.1
+		"$(BIN_DIR)/loomstore" outdated --env local weather=0.1 hide-news-tab=0.1 </dev/null
 
 test:
 	$(BUILD_ENV) $(GO) test ./...

@@ -85,17 +85,17 @@ func updateNotice(ctx context.Context, client, downloader *http.Client, repo, ex
 	// Homebrew writes a receipt next to the bin directory in each installed keg.
 	keg := filepath.Dir(filepath.Dir(executable))
 	if _, err := os.Stat(filepath.Join(keg, "INSTALL_RECEIPT.json")); err == nil {
-		return fmt.Sprintf("\nLoomStoreCLI %s is available. Update with brew upgrade loomstore/cli/loomstore.", release.Tag)
+		return fmt.Sprintf("\nLoomStore CLI %s is ready :-) Run brew upgrade loomstore/cli/loomstore.", release.Tag)
 	}
 	asset := "loomstore-darwin-" + runtime.GOARCH
 	base := "https://github.com/" + repo + "/releases/download/" + url.PathEscape(release.Tag) + "/"
 	if err := installUpdate(ctx, downloader, base, asset, executable); err != nil {
-		return fmt.Sprintf("\nLoomStoreCLI %s is available. Automatic update failed: %v", release.Tag, err)
+		return fmt.Sprintf("\nLoomStore CLI %s is out, but I couldn’t install it :-(\nDetails: %v", release.Tag, err)
 	}
-	return fmt.Sprintf("\nLoomStoreCLI updated to %s. The next invocation will use the new version.", release.Tag)
+	return fmt.Sprintf("\nLoomStore CLI updated to %s :-) You’ll use the new version next time.", release.Tag)
 }
 
-func releaseFile(ctx context.Context, client *http.Client, address string) (io.ReadCloser, error) {
+func releaseFile(ctx context.Context, client *http.Client, address string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func releaseFile(ctx context.Context, client *http.Client, address string) (io.R
 		res.Body.Close()
 		return nil, fmt.Errorf("GitHub release download returned HTTP %d", res.StatusCode)
 	}
-	return res.Body, nil
+	return res, nil
 }
 
 func installUpdate(ctx context.Context, client *http.Client, base, asset, executable string) error {
@@ -116,8 +116,8 @@ func installUpdate(ctx context.Context, client *http.Client, base, asset, execut
 	if err != nil {
 		return err
 	}
-	data, err := io.ReadAll(io.LimitReader(checksums, 64<<10))
-	checksums.Close()
+	data, err := io.ReadAll(io.LimitReader(checksums.Body, 64<<10))
+	checksums.Body.Close()
 	if err != nil {
 		return err
 	}
@@ -141,14 +141,19 @@ func installUpdate(ctx context.Context, client *http.Client, base, asset, execut
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 
-	body, err := releaseFile(ctx, client, base+asset)
+	res, err := releaseFile(ctx, client, base+asset)
 	if err != nil {
 		return err
 	}
-	defer body.Close()
+	defer res.Body.Close()
 	hash := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmp, hash), io.LimitReader(body, 64<<20)); err != nil {
+	const maxCLIUpdate = 64 << 20
+	n, err := copyTransfer(ctx, io.MultiWriter(tmp, hash), io.LimitReader(res.Body, maxCLIUpdate+1), asset, res.ContentLength)
+	if err != nil {
 		return err
+	}
+	if n > maxCLIUpdate {
+		return fmt.Errorf("LoomStore CLI update exceeds 64 MiB")
 	}
 	if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), expected) {
 		return fmt.Errorf("checksum mismatch for %s", asset)

@@ -117,13 +117,13 @@ func TestDownloadAvailability(t *testing.T) {
 func TestSaveArtifact(t *testing.T) {
 	dir := t.TempDir()
 	const name = "test.loom"
-	if _, err := saveArtifact(dir, name, strings.NewReader("short"), 100); err == nil {
+	if _, err := saveArtifact(context.Background(), dir, name, strings.NewReader("short"), 100); err == nil {
 		t.Fatal("incomplete artifact accepted")
 	}
-	if _, err := saveArtifact(dir, name, strings.NewReader("original"), 8); err != nil {
+	if _, err := saveArtifact(context.Background(), dir, name, strings.NewReader("original"), 8); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := saveArtifact(dir, name, strings.NewReader("other"), 5); err == nil {
+	if _, err := saveArtifact(context.Background(), dir, name, strings.NewReader("other"), 5); err == nil {
 		t.Fatal("existing artifact overwritten")
 	}
 	data, err := os.ReadFile(filepath.Join(dir, name))

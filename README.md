@@ -1,10 +1,10 @@
 <div align="center">
   <h1>LoomStore CLI</h1>
   <p><strong>Telegram Loom add-ons from your terminal</strong></p>
-  <p><a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_UK.md">Українська</a> · <a href="README_ZH_CN.md">简体中文</a></p>
+  <p><a href="README.md">English</a> | <a href="README_RU.md">Русский</a> | <a href="README_UK.md">Українська</a> | <a href="README_ZH_CN.md">简体中文</a></p>
 </div>
 
-LoomStore CLI does three things. You can look up an add-on in [LoomStore](https://loomstore.com), download it, or see if there’s a newer version of one you already use.
+With LoomStore CLI you can look up an add-on in [LoomStore](https://loomstore.com), download it, or see if there’s a newer version of one you already use.
 
 ## Installing LoomStore CLI
 
@@ -59,6 +59,8 @@ Run `loomstore version` or `loom version` from any folder. `--version` works too
 
 ## Find it, download it, check the version
 
+Run `loom` or `loomstore` on its own to open the menu. Use the arrow keys to move, Enter to choose, and Esc to go back. If you already know what you want to do, run the command directly to open that screen. Confirmation, progress, and results stay in the menu. `version` and `help` print plain text.
+
 ~~~sh
 loomstore search
 loomstore search --type design
@@ -72,7 +74,25 @@ loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
 
 Put flags before the search query, slug, or version list.
 
-**Update Telegram itself — planned.** We want to add a separate command for Mac when Telegram’s built-in updater returns an error.
+## Update Telegram itself
+
+If Telegram’s updater gets stuck, run `loom update-telegram --check` to see which copy you have and what’s available. Run `loom update-telegram` to see the release notes and confirm the update. Press Enter to start, or Esc to cancel before anything is downloaded. After checking the downloaded package, the CLI closes that copy and stops its background processes. It reopens Telegram if it was open before the update.
+
+The CLI looks in `/Applications`, `~/Applications`, and Spotlight, then picks the newest native Telegram copy it finds. If you have more than one, use `--app` to pick the one you want. It reads the installed channel from the app and stays on it. The download comes from Telegram’s official update feed, and the CLI verifies the archive and the app’s signature before replacing the bundle in place. Mac App Store copies still update through the App Store.
+
+~~~sh
+loom update-telegram --check
+loom update-telegram --app "/Applications/Telegram.app"
+~~~
+
+### Pick another Telegram build
+
+Choose **Choose a Telegram version** in the menu, or list the builds with `rollback-telegram --list`. Pass a version or build number to install it. If several builds share a version, use the build number to pick the exact one. You’ll get the same confirmation prompt before anything is downloaded. The list comes from your installed channel, so you can only install builds that Telegram still lists and serves there.
+
+~~~sh
+loom rollback-telegram --list
+loom rollback-telegram BUILD
+~~~
 
 ## If you’re running LoomStore locally
 
