@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify release tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n 's/^const version = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"$/\1/p' src/main.go)"
+          test -n "$version"
+          test "$TAG" = "v$version"
+      - name: Test and build
+        run: |
+          make check
+          make release-prod RELEASE_REPO="$GITHUB_REPOSITORY"
+          file bin/prod/loomstore-darwin-arm64 bin/prod/loomstore-darwin-amd64
+          cd bin/prod
+          shasum -a 256 -c checksums.txt
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --verify-tag --generate-notes \
+            bin/prod/loomstore-darwin-arm64 bin/prod/loomstore-darwin-amd64 bin/prod/checksums.txt

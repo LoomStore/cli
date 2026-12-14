@@ -1,0 +1,9 @@
+/bin/
+.DS_Store
+/dist/
+/loomstore
+/loomstore-prod
+*.test
+*.out
+*.update.*
+.loomstore-*
