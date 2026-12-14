@@ -21,6 +21,16 @@ brew install loomstore/cli/loomstore
 
 Коли вийде нова версія, достатньо запустити `brew upgrade loomstore/cli/loomstore`.
 
+### Однією командою без Homebrew
+
+Якщо Homebrew у тебе немає, найпростіше запустити скрипт. Він сам завантажить останню збірку для твого Mac, звірить SHA-256 і запустить встановлення. Go та sudo для цього не потрібні.
+
+~~~sh
+curl -fsSL https://raw.githubusercontent.com/LoomStore/cli/main/install.sh | /bin/bash
+~~~
+
+Після встановлення відкрий новий термінал і спробуй `loom version`. Команда запрацює після публікації першого релізу.
+
 ### Завантажити готовий файл
 
 Візьми файл для свого Mac на [сторінці релізів](https://github.com/LoomStore/cli/releases). Для Mac із чипом Apple потрібен `loomstore-darwin-arm64`, а для Mac з Intel — `loomstore-darwin-amd64`. Ось що запустити в теці із завантаженим файлом, якщо в тебе Apple Silicon.
@@ -50,10 +60,10 @@ make build-prod
 ## Знайти, завантажити, перевірити версію
 
 ~~~sh
-./loomstore search
-./loomstore search --type design
-./loomstore download --output-dir ~/Downloads SLUG
-./loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
+loomstore search
+loomstore search --type design
+loomstore download --output-dir ~/Downloads SLUG
+loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
 ~~~
 
 - **`search`** показує список доповнень. Додай назву або її частину, якщо вже знаєш, що шукаєш. За замовчуванням побачиш до 20 результатів. Якщо потрібно більше, скористайся `--limit`. У результатах є slug — короткий ідентифікатор, який знадобиться для двох інших команд.

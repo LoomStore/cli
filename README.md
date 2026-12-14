@@ -21,6 +21,16 @@ brew install loomstore/cli/loomstore
 
 When a new version comes out, run `brew upgrade loomstore/cli/loomstore`.
 
+### One command without Homebrew
+
+If you don’t use Homebrew, this is the next easiest option. The script downloads the latest build for your Mac, checks its SHA-256, then runs the same installer you can launch by hand. No Go or sudo needed.
+
+~~~sh
+curl -fsSL https://raw.githubusercontent.com/LoomStore/cli/main/install.sh | /bin/bash
+~~~
+
+Open a new terminal when it finishes and try `loom version`. The script needs a published release to download.
+
 ### Download the binary
 
 Pick the file for your Mac from [GitHub Releases](https://github.com/LoomStore/cli/releases). Use `loomstore-darwin-arm64` for Apple Silicon or `loomstore-darwin-amd64` for Intel. Here’s the first run for Apple Silicon, from the folder where you saved the file.
@@ -50,10 +60,10 @@ Run `loomstore version` or `loom version` from any folder. `--version` works too
 ## Find it, download it, check the version
 
 ~~~sh
-./loomstore search
-./loomstore search --type design
-./loomstore download --output-dir ~/Downloads SLUG
-./loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
+loomstore search
+loomstore search --type design
+loomstore download --output-dir ~/Downloads SLUG
+loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
 ~~~
 
 - **`search`** opens a list of add-ons. Add a name or part of one to narrow it down. You’ll see up to 20 results by default. Use `--limit` if you want more. Look for the slug in the results. It’s the short ID you’ll pass to the other two commands.

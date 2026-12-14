@@ -21,6 +21,16 @@ brew install loomstore/cli/loomstore
 
 以后有新版，运行 `brew upgrade loomstore/cli/loomstore` 就能更新。
 
+### 不用 Homebrew，一条命令安装
+
+如果你不用 Homebrew，直接运行这个脚本就行。它会下载适合你这台 Mac 的最新版，核对 SHA-256，再启动安装。不用装 Go，也不用 sudo。
+
+~~~sh
+curl -fsSL https://raw.githubusercontent.com/LoomStore/cli/main/install.sh | /bin/bash
+~~~
+
+安装完成后，重新打开终端，试试 `loom version`。首个版本发布后，这条安装命令就能用了。
+
 ### 下载编译好的程序
 
 去 [GitHub Releases](https://github.com/LoomStore/cli/releases) 拿适合你这台 Mac 的文件。Apple 芯片机型用 `loomstore-darwin-arm64`，Intel 机型用 `loomstore-darwin-amd64`。以 Apple 芯片机型为例，在保存文件的目录里运行下面两条命令。
@@ -50,10 +60,10 @@ make build-prod
 ## 找扩展、下文件、查版本
 
 ~~~sh
-./loomstore search
-./loomstore search --type design
-./loomstore download --output-dir ~/Downloads SLUG
-./loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
+loomstore search
+loomstore search --type design
+loomstore download --output-dir ~/Downloads SLUG
+loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
 ~~~
 
 - **`search`** 会列出扩展。已经知道名字的话，输入全名或其中一部分就能缩小范围。默认最多显示 20 条，想多看一些可以加上 `--limit`。结果里有一项叫 slug，它是扩展的短标识，后面两条命令就用它。
