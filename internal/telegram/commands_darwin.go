@@ -83,6 +83,9 @@ func (s Service) prepareRollback(ctx context.Context, args []string, out, stderr
 			}
 			fmt.Fprintf(out, "%s (%s)%s\n", release.Version, release.Build, suffix)
 		}
+		if link := ArchivesChannelURL(channel); link != "" {
+			fmt.Fprintf(out, "\nFind older Telegram builds in the official %s channel | %s\n", channel, link)
+		}
 		return nil, nil
 	}
 	release, err := selectTelegramRelease(releases, flags.Arg(0))

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	versions "loomstorecli/internal/version"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -48,6 +49,12 @@ func officialTelegramURL(address *url.URL) bool {
 		(address.Host == "mac-updates.telegram.org" || address.Host == "osx.telegram.org")
 }
 
+type updateHTTPStatus int
+
+func (status updateHTTPStatus) Error() string {
+	return fmt.Sprintf("Telegram update server returned HTTP %d", status)
+}
+
 func (s Service) request(ctx context.Context, address string, duration time.Duration) (*http.Response, error) {
 	client := &http.Client{Timeout: duration, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 || !officialTelegramURL(req.URL) {
@@ -66,7 +73,7 @@ func (s Service) request(ctx context.Context, address string, duration time.Dura
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
-		return nil, fmt.Errorf("Telegram update server returned HTTP %d", res.StatusCode)
+		return nil, updateHTTPStatus(res.StatusCode)
 	}
 	return res, nil
 }
@@ -84,12 +91,56 @@ func (s Service) fetchReleases(ctx context.Context, channel string) ([]telegramR
 	if channel == "beta" {
 		address = telegramBeta
 	}
-	res, err := s.request(ctx, address, 20*time.Second)
-	if err != nil {
-		return nil, err
+	return retryTelegramFeed(ctx, func() ([]telegramRelease, error) {
+		res, err := s.request(ctx, address, 8*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		return parseTelegramFeed(res.Body, channel)
+	})
+}
+
+func retryTelegramFeed(ctx context.Context, fetch func() ([]telegramRelease, error)) ([]telegramRelease, error) {
+	const maxAttempts = 3
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		releases, err := fetch()
+		if err == nil {
+			return releases, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !retryableTelegramFeedError(err) {
+			return nil, err
+		}
+		if attempt == maxAttempts {
+			return nil, fmt.Errorf("Telegram's version list is still unavailable after %d attempts: %w", attempt, err)
+		}
+		timer := time.NewTimer(time.Duration(attempt) * 300 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
 	}
-	defer res.Body.Close()
-	return parseTelegramFeed(res.Body, channel)
+}
+
+func retryableTelegramFeedError(err error) bool {
+	var status updateHTTPStatus
+	if errors.As(err, &status) {
+		return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500 && status <= 599
+	}
+	var requestError *url.Error
+	if errors.As(err, &requestError) {
+		err = requestError.Err
+	}
+	var networkError net.Error
+	return errors.As(err, &networkError) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 func parseTelegramFeed(body io.Reader, channel string) ([]telegramRelease, error) {

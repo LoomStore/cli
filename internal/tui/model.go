@@ -11,6 +11,7 @@ import (
 	"loomstorecli/internal/telegram"
 	"loomstorecli/internal/terminal"
 	"loomstorecli/internal/transfer"
+	"os/exec"
 	"strings"
 )
 
@@ -52,6 +53,11 @@ type menuModel struct {
 	downloads                    []transfer.Progress
 }
 
+type archiveChannelResult struct {
+	url string
+	err error
+}
+
 func (m menuModel) Init() tea.Cmd { return m.init }
 
 func (m *menuModel) setBody(text string) {
@@ -81,6 +87,11 @@ func (m menuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.viewport.Width = max(12, m.width-4)
 		m.setDownloads(m.downloads)
 		m.setBody(m.body)
+	case archiveChannelResult:
+		if m.screen == versionsScreen && msg.err != nil {
+			m.message = "Couldn't open the channel :-( Open it here | " + msg.url
+		}
+		return m, nil
 	case tuiTick:
 		if m.job != msg.job {
 			return m, nil
@@ -173,8 +184,15 @@ func (m menuModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "up", "k":
 			m.versionIndex = max(0, m.versionIndex-1)
 		case "down", "j":
-			m.versionIndex = min(len(m.choices)-1, m.versionIndex+1)
+			m.versionIndex = min(len(m.choices), m.versionIndex+1)
 		case "enter":
+			if m.versionIndex == len(m.choices) {
+				link := telegram.ArchivesChannelURL(m.choices[0].Channel)
+				m.message = ""
+				return m, func() tea.Msg {
+					return archiveChannelResult{url: link, err: exec.CommandContext(m.ctx, "/usr/bin/open", link).Run()}
+				}
+			}
 			choice := m.choices[m.versionIndex]
 			cmd := m.startAction(versionsScreen, "rollback-telegram", "--app", choice.Path, choice.Build)
 			return m, cmd

@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"github.com/charmbracelet/lipgloss"
+	"loomstorecli/internal/telegram"
 	"loomstorecli/internal/terminal"
 	"strings"
 	"time"
@@ -31,16 +32,25 @@ func (m menuModel) View() string {
 		fmt.Fprintf(&view, "  %s\n\n  %s\n", menuActions[m.cursor].prompt, m.input.View())
 		keys = "Enter run  |  Esc back"
 	case versionsScreen:
-		choice := m.choices[m.versionIndex]
-		fmt.Fprintf(&view, "  Choose a Telegram build (%s)\n\n", choice.Channel)
-		rows := max(1, m.height-10)
+		channel := m.choices[0].Channel
+		fmt.Fprintf(&view, "  Choose a Telegram build (%s)\n\n", channel)
+		rows := max(1, m.height-11)
 		first := max(0, m.versionIndex-rows+1)
 		for index := first; index < min(len(m.choices), first+rows); index++ {
 			choice := m.choices[index]
 			renderRow(fmt.Sprintf("%s (%s)", choice.Version, choice.Build), index == m.versionIndex)
 		}
-		fmt.Fprintf(&view, "\n  %s\n", muted.Render(fmt.Sprintf("%d of %d", m.versionIndex+1, len(m.choices))))
+		if first+rows >= len(m.choices) {
+			link := telegram.ArchivesChannelURL(channel)
+			label := fmt.Sprintf("Find older builds in the official %s channel", channel)
+			renderRow(label, m.versionIndex == len(m.choices))
+			fmt.Fprintf(&view, "    \x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\\n", link, link)
+		}
+		fmt.Fprintf(&view, "\n  %s\n", muted.Render(fmt.Sprintf("%d of %d builds", min(m.versionIndex+1, len(m.choices)), len(m.choices))))
 		keys = "↑/↓ move  |  Enter choose  |  Esc back"
+		if m.versionIndex == len(m.choices) {
+			keys = "↑/↓ move  |  Enter open channel  |  Esc back"
+		}
 	case workingScreen, confirmScreen, resultScreen:
 		fmt.Fprintf(&view, "  %s\n", heading.Render(m.title))
 		for _, file := range m.downloads {

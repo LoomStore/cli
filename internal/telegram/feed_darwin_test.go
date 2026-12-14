@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"loomstorecli/internal/install"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -125,5 +127,47 @@ func TestStopTelegramOnlyStopsTheSelectedBundle(t *testing.T) {
 	case <-other:
 		t.Fatal("a different bundle's helper was stopped")
 	default:
+	}
+}
+
+func TestRetryTelegramFeed(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		failure             error
+		failures, wantCalls int
+		wantError           string
+	}{
+		{"connection reset then success", syscall.ECONNRESET, 1, 2, ""},
+		{"persistent server failure", updateHTTPStatus(503), 4, 3, "after 3 attempts"},
+		{"file not found", updateHTTPStatus(404), 1, 1, "HTTP 404"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			_, err := retryTelegramFeed(context.Background(), func() ([]telegramRelease, error) {
+				calls++
+				if calls <= tc.failures {
+					return nil, tc.failure
+				}
+				return []telegramRelease{{Build: "123"}}, nil
+			})
+			if calls != tc.wantCalls || (tc.wantError == "" && err != nil) ||
+				(tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError))) {
+				t.Fatalf("got %d calls and error %v", calls, err)
+			}
+		})
+	}
+}
+
+func TestRetryTelegramFeedStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	_, err := retryTelegramFeed(ctx, func() ([]telegramRelease, error) {
+		calls++
+		cancel()
+		return nil, syscall.ECONNRESET
+	})
+	if calls != 1 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %d calls and error %v", calls, err)
 	}
 }
