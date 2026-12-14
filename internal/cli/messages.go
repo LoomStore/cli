@@ -1,15 +1,16 @@
-package main
+package cli
 
 import (
 	"fmt"
+	"loomstorecli/internal/catalog"
 	"net/http"
 )
 
-func friendlyError(command string, err error) string {
+func FriendlyError(command string, err error) string {
 	message := "Something went wrong :-("
 	switch command {
 	case "search":
-		if statusIs(err, http.StatusNotFound) {
+		if catalog.StatusIs(err, http.StatusNotFound) {
 			message = "Couldn't load the LoomStore catalog :-("
 		} else {
 			message = "Couldn't finish the search :-("

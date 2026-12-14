@@ -1,4 +1,4 @@
-package main
+package telegram
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"loomstorecli/internal/transfer"
+	versions "loomstorecli/internal/version"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func updateTelegram(ctx context.Context, app telegramApp, channel string, release telegramRelease, exact bool, out io.Writer) (result error) {
+func (s Service) updateApp(ctx context.Context, app telegramApp, channel string, release telegramRelease, exact bool, out io.Writer) (result error) {
 	// Lock the current bundle inode so two invocations cannot stage updates for it at once.
 	bundle, err := os.Open(app.path)
 	if err != nil {
@@ -53,7 +55,7 @@ func updateTelegram(ctx context.Context, app telegramApp, channel string, releas
 	defer os.RemoveAll(work)
 	fmt.Fprintf(out, "Downloading the official %s package...\n", channel)
 	archive := filepath.Join(work, "update.zip")
-	if err := downloadTelegram(ctx, release, key, archive); err != nil {
+	if err := s.downloadPackage(ctx, release, key, archive); err != nil {
 		return err
 	}
 	unpacked := filepath.Join(work, "unpacked")
@@ -163,8 +165,8 @@ func telegramBundleAfterQuit(ctx context.Context, path string) (os.FileInfo, err
 	}
 }
 
-func downloadTelegram(ctx context.Context, release telegramRelease, key ed25519.PublicKey, path string) error {
-	res, err := telegramRequest(ctx, release.URL, 5*time.Minute)
+func (s Service) downloadPackage(ctx context.Context, release telegramRelease, key ed25519.PublicKey, path string) error {
+	res, err := s.request(ctx, release.URL, 5*time.Minute)
 	if err != nil {
 		return err
 	}
@@ -174,7 +176,7 @@ func downloadTelegram(ctx context.Context, release telegramRelease, key ed25519.
 		return err
 	}
 	defer file.Close()
-	size, err := copyTransfer(ctx, file, io.LimitReader(res.Body, release.Length+1), filepath.Base(res.Request.URL.Path), release.Length)
+	size, err := transfer.Copy(ctx, file, io.LimitReader(res.Body, release.Length+1), filepath.Base(res.Request.URL.Path), release.Length)
 	if err != nil {
 		return fmt.Errorf("download Telegram: %w", err)
 	}
@@ -201,12 +203,12 @@ func telegramSupportsThisMac(ctx context.Context, minimum string) error {
 	if err != nil {
 		return err
 	}
-	current, currentErr := parseVersion(strings.TrimSpace(string(data)))
-	required, minimumErr := parseVersion(minimum)
+	current, currentErr := versions.Parse(strings.TrimSpace(string(data)))
+	required, minimumErr := versions.Parse(minimum)
 	if currentErr != nil || minimumErr != nil {
 		return errors.New("could not compare the installed and required macOS versions")
 	}
-	if current.compare(required) < 0 {
+	if current.Compare(required) < 0 {
 		return fmt.Errorf("this Telegram update requires macOS %s or newer", minimum)
 	}
 	return nil

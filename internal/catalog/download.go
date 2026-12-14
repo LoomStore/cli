@@ -1,10 +1,12 @@
-package main
+package catalog
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"loomstorecli/internal/github"
+	"loomstorecli/internal/transfer"
 	"mime"
 	"net/http"
 	"net/url"
@@ -15,10 +17,10 @@ import (
 	"unicode"
 )
 
-func (c *catalogClient) artifactURL(item addon) (*url.URL, error) {
+func (c *Client) artifactURL(item Addon) (*url.URL, error) {
 	if c.env == "prod" && item.GitHubURL != "" {
 		address, err := url.Parse(item.GitHubURL)
-		if err != nil || !githubDownloadHost(address) {
+		if err != nil || !github.IsDownloadHost(address) {
 			return nil, fmt.Errorf("invalid GitHub artifact URL for %q", item.Slug)
 		}
 		return address, nil
@@ -36,7 +38,7 @@ func (c *catalogClient) artifactURL(item addon) (*url.URL, error) {
 	return nil, fmt.Errorf("no downloadable artifact is published for %q", item.Slug)
 }
 
-func (c *catalogClient) download(ctx context.Context, slug, dir string) (string, error) {
+func (c *Client) Download(ctx context.Context, slug, dir string) (string, error) {
 	info, err := os.Stat(dir)
 	if err != nil {
 		return "", fmt.Errorf("open output directory: %w", err)
@@ -53,7 +55,7 @@ func (c *catalogClient) download(ctx context.Context, slug, dir string) (string,
 		return "", err
 	}
 	res, err := c.get(ctx, address, "application/octet-stream, */*;q=0.8")
-	if statusIs(err, http.StatusNotFound) || statusIs(err, http.StatusGone) {
+	if StatusIs(err, http.StatusNotFound) || StatusIs(err, http.StatusGone) {
 		return "", fmt.Errorf("the published artifact for %q is no longer available (%w)", slug, err)
 	}
 	if err != nil {
@@ -100,7 +102,7 @@ func saveArtifact(ctx context.Context, dir, name string, body io.Reader, length 
 	}
 	defer os.Remove(tmp.Name())
 
-	written, copyErr := copyTransfer(ctx, tmp, body, name, length)
+	written, copyErr := transfer.Copy(ctx, tmp, body, name, length)
 	closeErr := tmp.Close()
 	if copyErr != nil {
 		return "", fmt.Errorf("save artifact: %w", copyErr)

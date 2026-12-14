@@ -1,4 +1,4 @@
-package main
+package install
 
 import (
 	"errors"
@@ -7,12 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
-const pathExport = `export PATH="$HOME/.local/bin:$PATH"`
-
-func runInstall(args []string, out, stderr io.Writer) error {
+func Run(args []string, out, stderr io.Writer) error {
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	customDir := flags.String("bin-dir", "", "install to this directory without editing shell startup files")
@@ -33,8 +30,7 @@ func runInstall(args []string, out, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	keg := filepath.Dir(filepath.Dir(source))
-	if _, err := os.Stat(filepath.Join(keg, "INSTALL_RECEIPT.json")); err == nil {
+	if HomebrewManaged(source) {
 		_, err = fmt.Fprintln(out, "Homebrew already manages loomstore and its loom alias.")
 		return err
 	}
@@ -93,7 +89,7 @@ func installCommands(source, dir string) error {
 		return err
 	}
 	if dstInfo == nil || !os.SameFile(srcInfo, dstInfo) {
-		if err := copyExecutable(source, dst); err != nil {
+		if err := CopyExecutable(source, dst); err != nil {
 			return err
 		}
 	}
@@ -106,75 +102,4 @@ func installCommands(source, dir string) error {
 		}
 	}
 	return nil
-}
-
-func copyExecutable(source, dst string) error {
-	input, err := os.Open(source)
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	file, err := os.CreateTemp(filepath.Dir(dst), ".loomstore-install-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	defer file.Close()
-	if _, err := io.Copy(file, input); err != nil {
-		return err
-	}
-	if err := file.Chmod(0755); err != nil {
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), dst)
-}
-
-func shellConfig(home, shell string) string {
-	switch shell {
-	case "zsh":
-		dir := os.Getenv("ZDOTDIR")
-		if dir == "" {
-			dir = home
-		}
-		return filepath.Join(dir, ".zshrc")
-	case "bash":
-		for _, name := range []string{".bash_profile", ".bash_login", ".profile"} {
-			path := filepath.Join(home, name)
-			if _, err := os.Stat(path); err == nil {
-				return path
-			}
-		}
-		return filepath.Join(home, ".bash_profile")
-	}
-	return ""
-}
-
-func addShellPath(path string) error {
-	info, err := os.Stat(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if info != nil {
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("expected a regular shell startup file")
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		for _, line := range strings.Split(string(data), "\n") {
-			if strings.TrimSpace(line) == pathExport {
-				return nil
-			}
-		}
-	}
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(file, "\n# LoomStore CLI\n%s\n", pathExport)
-	return errors.Join(err, file.Close())
 }

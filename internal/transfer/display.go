@@ -1,71 +1,15 @@
-package main
+package transfer
 
 import (
 	"context"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"io"
+	"loomstorecli/internal/terminal"
 	"math"
 	"strings"
-	"sync"
 	"time"
-
-	"github.com/charmbracelet/x/ansi"
 )
-
-type transferContextKey struct{}
-
-type transferProgress struct {
-	name          string
-	received      int64
-	total         int64
-	started, done time.Time
-	failed        bool
-}
-
-type transfers struct {
-	mu    sync.Mutex
-	files []transferProgress
-}
-
-func (group *transfers) snapshot() []transferProgress {
-	group.mu.Lock()
-	defer group.mu.Unlock()
-	return append([]transferProgress(nil), group.files...)
-}
-
-type transferWriter struct {
-	group *transfers
-	index int
-	dst   io.Writer
-}
-
-func (w transferWriter) Write(data []byte) (int, error) {
-	n, err := w.dst.Write(data)
-	w.group.mu.Lock()
-	w.group.files[w.index].received += int64(n)
-	w.group.mu.Unlock()
-	return n, err
-}
-
-func copyTransfer(ctx context.Context, dst io.Writer, src io.Reader, name string, total int64) (int64, error) {
-	group, ok := ctx.Value(transferContextKey{}).(*transfers)
-	if !ok {
-		return io.Copy(dst, src)
-	}
-
-	group.mu.Lock()
-	index := len(group.files)
-	group.files = append(group.files, transferProgress{name: name, total: total, started: time.Now()})
-	group.mu.Unlock()
-
-	n, err := io.Copy(transferWriter{group, index, dst}, src)
-
-	group.mu.Lock()
-	group.files[index].done = time.Now()
-	group.files[index].failed = err != nil || (total > 0 && n != total)
-	group.mu.Unlock()
-	return n, err
-}
 
 func formatBytes(bytes float64) string {
 	switch {
@@ -80,7 +24,7 @@ func formatBytes(bytes float64) string {
 	}
 }
 
-func (p transferProgress) lines(now time.Time, width int) (string, string) {
+func (p Progress) Lines(now time.Time, width int) (string, string) {
 	const cells = 20
 	elapsed := now.Sub(p.started)
 	if !p.done.IsZero() {
@@ -121,15 +65,15 @@ func (p transferProgress) lines(now time.Time, width int) (string, string) {
 	} else if p.failed {
 		remaining = "stopped"
 	}
-	header := "[" + bar + "]" + percent + "  " + printable(p.name)
+	header := "[" + bar + "]" + percent + "  " + terminal.PlainText(p.name)
 	metrics := formatBytes(float64(p.received)) + " / " + total + "  |  " + speedText + "  |  " + remaining
 	return ansi.Truncate(header, width, "…"), ansi.Truncate(metrics, width, "…")
 }
 
 // A direct command keeps stdout usable by scripts. If stderr is a terminal,
 // it can still show the same transfer metrics while stdout is redirected.
-func showTerminalTransfers(ctx context.Context, out io.Writer, width int) (context.Context, func()) {
-	group := &transfers{}
+func ShowTerminal(ctx context.Context, out io.Writer, width int) (context.Context, func()) {
+	group := &Group{}
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
@@ -138,13 +82,13 @@ func showTerminalTransfers(ctx context.Context, out io.Writer, width int) (conte
 		var previous string
 		var linesWritten int
 		draw := func(now time.Time) {
-			files := group.snapshot()
+			files := group.Snapshot()
 			if len(files) == 0 {
 				return
 			}
 			var lines []string
 			for _, file := range files {
-				bar, metrics := file.lines(now, width)
+				bar, metrics := file.Lines(now, width)
 				lines = append(lines, "\r\x1b[2K"+bar, "\r\x1b[2K"+metrics)
 			}
 			frame := strings.Join(lines, "\n")
@@ -170,7 +114,7 @@ func showTerminalTransfers(ctx context.Context, out io.Writer, width int) (conte
 			}
 		}
 	}()
-	return context.WithValue(ctx, transferContextKey{}, group), func() {
+	return group.WithContext(ctx), func() {
 		close(stop)
 		<-done
 	}

@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"context"
@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"loomstorecli/internal/github"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"time"
 )
@@ -21,7 +23,7 @@ const (
 	maxPageOffset = 100000
 )
 
-type addon struct {
+type Addon struct {
 	Slug      string `json:"slug"`
 	Type      string `json:"type"`
 	Name      string `json:"name"`
@@ -31,17 +33,18 @@ type addon struct {
 }
 
 type catalogPage struct {
-	Items      []addon `json:"items"`
+	Items      []Addon `json:"items"`
 	NextOffset *int    `json:"nextOffset"`
 }
 
-type catalogClient struct {
-	env    string
-	origin *url.URL
-	http   *http.Client
+type Client struct {
+	env     string
+	version string
+	origin  *url.URL
+	http    *http.Client
 }
 
-func newCatalogClient(env string) (*catalogClient, error) {
+func NewClient(env, version string) (*Client, error) {
 	var address string
 	switch env {
 	case "local":
@@ -59,7 +62,7 @@ func newCatalogClient(env string) (*catalogClient, error) {
 	if env == "local" {
 		transport.Proxy = nil
 	}
-	c := &catalogClient{env: env, origin: origin}
+	c := &Client{env: env, version: version, origin: origin}
 	c.http = &http.Client{
 		Transport: transport,
 		Timeout:   2 * time.Minute,
@@ -71,7 +74,7 @@ func newCatalogClient(env string) (*catalogClient, error) {
 			if c.sameOrigin(start) && c.sameOrigin(req.URL) {
 				return nil
 			}
-			if c.env == "prod" && githubDownloadHost(start) && githubDownloadHost(req.URL) {
+			if c.env == "prod" && github.IsDownloadHost(start) && github.IsDownloadHost(req.URL) {
 				return nil
 			}
 			return fmt.Errorf("redirect outside the allowed origins for %s", c.env)
@@ -80,46 +83,35 @@ func newCatalogClient(env string) (*catalogClient, error) {
 	return c, nil
 }
 
-func (c *catalogClient) sameOrigin(u *url.URL) bool {
+func (c *Client) sameOrigin(u *url.URL) bool {
 	return u.Scheme == c.origin.Scheme && u.Host == c.origin.Host && u.User == nil
 }
 
-func githubDownloadHost(u *url.URL) bool {
-	if u.Scheme != "https" || u.User != nil {
-		return false
-	}
-	switch u.Host {
-	case "github.com", "codeload.github.com", "raw.githubusercontent.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com":
-		return true
-	}
-	return false
+type StatusError struct {
+	Code       int
+	RetryAfter string
 }
 
-type httpStatusError struct {
-	code       int
-	retryAfter string
-}
-
-func (e *httpStatusError) Error() string {
-	message := fmt.Sprintf("HTTP %d %s", e.code, http.StatusText(e.code))
-	if e.code == http.StatusTooManyRequests && e.retryAfter != "" {
-		message += fmt.Sprintf(" (Retry-After %q)", e.retryAfter)
+func (e *StatusError) Error() string {
+	message := fmt.Sprintf("HTTP %d %s", e.Code, http.StatusText(e.Code))
+	if e.Code == http.StatusTooManyRequests && e.RetryAfter != "" {
+		message += fmt.Sprintf(" (Retry-After %q)", e.RetryAfter)
 	}
 	return message
 }
 
-func statusIs(err error, code int) bool {
-	var status *httpStatusError
-	return errors.As(err, &status) && status.code == code
+func StatusIs(err error, code int) bool {
+	var status *StatusError
+	return errors.As(err, &status) && status.Code == code
 }
 
-func (c *catalogClient) get(ctx context.Context, address *url.URL, accept string) (*http.Response, error) {
+func (c *Client) get(ctx context.Context, address *url.URL, accept string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", accept)
-	req.Header.Set("User-Agent", "LoomStoreCLI/"+version)
+	req.Header.Set("User-Agent", "LoomStoreCLI/"+c.version)
 	res, err := c.http.Do(req)
 	if err != nil {
 		var requestErr *url.Error
@@ -130,12 +122,12 @@ func (c *catalogClient) get(ctx context.Context, address *url.URL, accept string
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
-		return nil, &httpStatusError{code: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
+		return nil, &StatusError{Code: res.StatusCode, RetryAfter: res.Header.Get("Retry-After")}
 	}
 	return res, nil
 }
 
-func (c *catalogClient) readJSON(ctx context.Context, path string, query url.Values, dst any) error {
+func (c *Client) readJSON(ctx context.Context, path string, query url.Values, dst any) error {
 	address := c.origin.ResolveReference(&url.URL{Path: path, RawQuery: query.Encode()})
 	res, err := c.get(ctx, address, "application/json")
 	if err != nil {
@@ -155,9 +147,9 @@ func (c *catalogClient) readJSON(ctx context.Context, path string, query url.Val
 	return nil
 }
 
-func (c *catalogClient) search(ctx context.Context, query, kind, lang string, limit int) ([]addon, error) {
+func (c *Client) Search(ctx context.Context, query, kind, lang string, limit int) ([]Addon, error) {
 	params := url.Values{"lang": {lang}, "type": {kind}, "q": {query}}
-	var matches []addon
+	var matches []Addon
 	offset := 0
 	for len(matches) < limit {
 		pageLimit := min(maxPageSize, limit-len(matches))
@@ -172,7 +164,7 @@ func (c *catalogClient) search(ctx context.Context, query, kind, lang string, li
 			return nil, errors.New("catalog returned an invalid result page")
 		}
 		for _, item := range page.Items {
-			if !validSlug(item.Slug) || (item.Type != "plugin" && item.Type != "design") {
+			if !ValidSlug(item.Slug) || (item.Type != "plugin" && item.Type != "design") {
 				return nil, errors.New("catalog returned an invalid add-on")
 			}
 		}
@@ -188,17 +180,23 @@ func (c *catalogClient) search(ctx context.Context, query, kind, lang string, li
 	return matches, nil
 }
 
-func (c *catalogClient) detail(ctx context.Context, slug string) (addon, error) {
-	var item addon
+func (c *Client) detail(ctx context.Context, slug string) (Addon, error) {
+	var item Addon
 	err := c.readJSON(ctx, catalogPath+"/"+slug, url.Values{"lang": {"en"}}, &item)
-	if statusIs(err, http.StatusNotFound) {
-		return addon{}, fmt.Errorf("add-on %q was not found", slug)
+	if StatusIs(err, http.StatusNotFound) {
+		return Addon{}, fmt.Errorf("add-on %q was not found", slug)
 	}
 	if err != nil {
-		return addon{}, fmt.Errorf("read add-on %q: %w", slug, err)
+		return Addon{}, fmt.Errorf("read add-on %q: %w", slug, err)
 	}
 	if item.Slug != slug || (item.Type != "plugin" && item.Type != "design") {
-		return addon{}, fmt.Errorf("catalog returned invalid metadata for %q", slug)
+		return Addon{}, fmt.Errorf("catalog returned invalid metadata for %q", slug)
 	}
 	return item, nil
+}
+
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:[-_][a-z0-9]+)*$`)
+
+func ValidSlug(slug string) bool {
+	return len(slug) <= 80 && slugPattern.MatchString(slug)
 }

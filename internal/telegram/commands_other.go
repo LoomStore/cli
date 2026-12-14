@@ -1,6 +1,6 @@
 //go:build !darwin
 
-package main
+package telegram
 
 import (
 	"context"
@@ -8,10 +8,10 @@ import (
 	"io"
 )
 
-func prepareTelegramAction(_ context.Context, _ []string, _, _ io.Writer) (*telegramPlan, error) {
+func (s Service) Prepare(_ context.Context, _ []string, _, _ io.Writer) (*Plan, error) {
 	return nil, errors.New("installing Telegram builds is supported only on macOS")
 }
 
-func loadTelegramChoices(_ context.Context) ([]telegramChoice, error) {
+func (s Service) Choices(_ context.Context) ([]Choice, error) {
 	return nil, errors.New("rolling back Telegram is supported only on macOS")
 }

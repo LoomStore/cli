@@ -1,7 +1,8 @@
-package main
+package telegram
 
 import (
 	"html"
+	"loomstorecli/internal/terminal"
 	"regexp"
 	"strings"
 )
@@ -16,7 +17,7 @@ func telegramNotes(description string) string {
 	description = html.UnescapeString(telegramNotesTag.ReplaceAllString(description, ""))
 	lines := strings.Split(description, "\n")
 	for index, line := range lines {
-		lines[index] = strings.TrimSpace(printable(line))
+		lines[index] = strings.TrimSpace(terminal.PlainText(line))
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }

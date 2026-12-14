@@ -5,8 +5,9 @@ RELEASE_REPO ?= LoomStore/cli
 BUILD_NUMBER ?= $(shell git rev-list --count HEAD 2>/dev/null || printf 0)
 BUILD_FLAGS := -trimpath -buildvcs=false -mod=readonly
 BUILD_ENV := GOENV=off GOWORK=off GOFLAGS= GOTOOLCHAIN=local GOEXPERIMENT= CGO_ENABLED=0
-LOCAL_FLAGS := -ldflags="-s -w -X main.buildNumber=$(BUILD_NUMBER)"
-PROD_FLAGS := -ldflags="-s -w -X main.buildNumber=$(BUILD_NUMBER) -X main.defaultEnv=prod -X main.releaseRepo=$(RELEASE_REPO)"
+COMMON_LDFLAGS := -s -w -X main.buildNumber=$(BUILD_NUMBER)
+LOCAL_FLAGS := -ldflags="$(COMMON_LDFLAGS)"
+PROD_FLAGS := -ldflags="$(COMMON_LDFLAGS) -X main.defaultEnv=prod -X main.releaseRepo=$(RELEASE_REPO)"
 
 .PHONY: all help build build-test build-prod build-arm64 build-amd64 release release-test release-prod install smoke test vet fmt fmt-check check
 
@@ -63,9 +64,9 @@ vet:
 	$(BUILD_ENV) $(GO) vet ./...
 
 fmt:
-	gofmt -w src/*.go
+	gofmt -w src internal
 
 fmt-check:
-	@files="$$(gofmt -l src/*.go)" && test -z "$$files" || { printf '%s\n' "$$files"; exit 1; }
+	@files="$$(gofmt -l src internal)" && test -z "$$files" || { printf '%s\n' "$$files"; exit 1; }
 
 check: fmt-check vet test

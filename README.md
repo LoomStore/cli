@@ -107,6 +107,13 @@ The test build uses `http://127.0.0.1:3002` by default, and the release build us
 
 To publish a release, set the version in [src/main.go](src/main.go), then push a matching tag such as `v0.1.0`. GitHub Actions runs the checks and publishes the release binaries with their checksums. Once the latest release is published, the workflow refreshes the Homebrew formula in the default branch. If you’re building a release binary for a fork, you can set its update source with `make release-prod RELEASE_REPO=owner/repo`.
 
+## Source layout
+
+- [src/main.go](src/main.go) starts the application and selects terminal or text output. [internal/cli](internal/cli) handles command arguments and calls the feature packages.
+- [internal/catalog](internal/catalog) handles LoomStore search, downloads, and add-on versions. [internal/telegram](internal/telegram) handles finding, updating, and rolling back Telegram on macOS.
+- [internal/tui](internal/tui) handles the terminal screens and takes its actions from the CLI package. [internal/transfer](internal/transfer) reports download progress to both interfaces.
+- [internal/install](internal/install) installs the executable and aliases. [internal/github](internal/github) checks and applies CLI updates. [internal/version](internal/version) shares version ordering across features.
+
 ## How the CLI updates itself
 
 When you run a command in a standalone release build, the CLI also checks GitHub Releases. If there’s a newer version, it downloads the right file for your Mac, checks its SHA-256 checksum, and replaces the executable. You’ll see what happened at the bottom of the output. The new version runs the next time you use the CLI.

@@ -1,4 +1,4 @@
-package main
+package github
 
 import (
 	"context"
@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"loomstorecli/internal/install"
+	"loomstorecli/internal/transfer"
+	"loomstorecli/internal/version"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,25 +22,15 @@ import (
 
 var repositoryPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$`)
 
-func startUpdateCheck(ctx context.Context, args []string) <-chan string {
-	if runtime.GOOS != "darwin" || defaultEnv != "prod" || !repositoryPattern.MatchString(releaseRepo) ||
-		os.Getenv("LOOMSTORE_NO_UPDATE_CHECK") == "1" || len(args) == 0 {
+type Checker struct {
+	Repository string
+	Version    string
+}
+
+func (c Checker) Start(ctx context.Context) <-chan string {
+	if runtime.GOOS != "darwin" || !repositoryPattern.MatchString(c.Repository) ||
+		os.Getenv("LOOMSTORE_NO_UPDATE_CHECK") == "1" {
 		return nil
-	}
-	switch args[0] {
-	case "search", "download", "outdated":
-	default:
-		return nil
-	}
-	for i, arg := range args[1:] {
-		switch strings.TrimLeft(arg, "-") {
-		case "h", "help", "env=local":
-			return nil
-		case "env":
-			if i+2 < len(args) && args[i+2] == "local" {
-				return nil
-			}
-		}
 	}
 	result := make(chan string, 1)
 	go func() {
@@ -49,19 +42,19 @@ func startUpdateCheck(ctx context.Context, args []string) <-chan string {
 		if resolved, err := filepath.EvalSymlinks(executable); err == nil {
 			executable = resolved
 		}
-		result <- updateNotice(ctx, &http.Client{Timeout: 1500 * time.Millisecond}, &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 || !githubDownloadHost(req.URL) {
+		result <- c.notice(ctx, &http.Client{Timeout: 1500 * time.Millisecond}, &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 || !IsDownloadHost(req.URL) {
 				return fmt.Errorf("unexpected GitHub release redirect")
 			}
 			return nil
-		}}, releaseRepo, executable)
+		}}, executable)
 	}()
 	return result
 }
 
-func updateNotice(ctx context.Context, client, downloader *http.Client, repo, executable string) string {
+func (c Checker) notice(ctx context.Context, client, downloader *http.Client, executable string) string {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		"https://api.github.com/repos/"+repo+"/releases/latest", nil)
+		"https://api.github.com/repos/"+c.Repository+"/releases/latest", nil)
 	if err != nil {
 		return ""
 	}
@@ -77,18 +70,16 @@ func updateNotice(ctx context.Context, client, downloader *http.Client, repo, ex
 	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&release) != nil {
 		return ""
 	}
-	latest, err := parseVersion(release.Tag)
-	current, currentErr := parseVersion(version)
-	if err != nil || currentErr != nil || latest.compare(current) <= 0 {
+	latest, err := version.Parse(release.Tag)
+	current, currentErr := version.Parse(c.Version)
+	if err != nil || currentErr != nil || latest.Compare(current) <= 0 {
 		return ""
 	}
-	// Homebrew writes a receipt next to the bin directory in each installed keg.
-	keg := filepath.Dir(filepath.Dir(executable))
-	if _, err := os.Stat(filepath.Join(keg, "INSTALL_RECEIPT.json")); err == nil {
+	if install.HomebrewManaged(executable) {
 		return fmt.Sprintf("\nLoomStore CLI %s is ready :-) Run brew upgrade loomstore/cli/loomstore.", release.Tag)
 	}
 	asset := "loomstore-darwin-" + runtime.GOARCH
-	base := "https://github.com/" + repo + "/releases/download/" + url.PathEscape(release.Tag) + "/"
+	base := "https://github.com/" + c.Repository + "/releases/download/" + url.PathEscape(release.Tag) + "/"
 	if err := installUpdate(ctx, downloader, base, asset, executable); err != nil {
 		return fmt.Sprintf("\nLoomStore CLI %s is out, but I couldn’t install it :-(\nDetails: %v", release.Tag, err)
 	}
@@ -134,35 +125,24 @@ func installUpdate(ctx context.Context, client *http.Client, base, asset, execut
 		return fmt.Errorf("release checksum missing or invalid for %s", asset)
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(executable), ".loomstore-update-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-
-	res, err := releaseFile(ctx, client, base+asset)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	hash := sha256.New()
-	const maxCLIUpdate = 64 << 20
-	n, err := copyTransfer(ctx, io.MultiWriter(tmp, hash), io.LimitReader(res.Body, maxCLIUpdate+1), asset, res.ContentLength)
-	if err != nil {
-		return err
-	}
-	if n > maxCLIUpdate {
-		return fmt.Errorf("LoomStore CLI update exceeds 64 MiB")
-	}
-	if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), expected) {
-		return fmt.Errorf("checksum mismatch for %s", asset)
-	}
-	if err := tmp.Chmod(0755); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), executable)
+	return install.ReplaceExecutable(executable, func(dst io.Writer) error {
+		res, err := releaseFile(ctx, client, base+asset)
+		if err != nil {
+			return err
+		}
+		defer res.Body.Close()
+		hash := sha256.New()
+		const maxCLIUpdate = 64 << 20
+		n, err := transfer.Copy(ctx, io.MultiWriter(dst, hash), io.LimitReader(res.Body, maxCLIUpdate+1), asset, res.ContentLength)
+		if err != nil {
+			return err
+		}
+		if n > maxCLIUpdate {
+			return fmt.Errorf("LoomStore CLI update exceeds 64 MiB")
+		}
+		if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), expected) {
+			return fmt.Errorf("checksum mismatch for %s", asset)
+		}
+		return nil
+	})
 }

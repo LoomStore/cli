@@ -1,10 +1,11 @@
-package main
+package telegram
 
 import (
 	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
+	"loomstorecli/internal/install"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,7 +90,7 @@ func TestStopTelegramOnlyStopsTheSelectedBundle(t *testing.T) {
 			t.Fatal(err)
 		}
 		helper := filepath.Join(bin, "helper")
-		if err := copyExecutable("/bin/sleep", helper); err != nil {
+		if err := install.CopyExecutable("/bin/sleep", helper); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(helper, "60")
