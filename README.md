@@ -12,7 +12,7 @@ Whichever way you install it, the main command is `loomstore`. `loom` is a short
 
 ### Homebrew (recommended)
 
-If you already use Homebrew, start here. Once the first release is out, these two commands will install the right build for your Mac and put both names on your `PATH`.
+If you already use Homebrew, start here. It picks the right build for your Mac and puts both commands on your `PATH`.
 
 ~~~sh
 brew tap loomstore/cli https://github.com/LoomStore/cli.git
@@ -29,7 +29,7 @@ If you don’t use Homebrew, this is the next easiest option. The script downloa
 curl -fsSL https://raw.githubusercontent.com/LoomStore/cli/main/install.sh | /bin/bash
 ~~~
 
-Open a new terminal when it finishes and try `loom version`. The script needs a published release to download.
+Once it’s done, open a new terminal and try `loom version`. The script installs the latest published release, so you can run it again to refresh a standalone install.
 
 ### Download the binary
 
@@ -59,7 +59,7 @@ Run `loomstore version` or `loom version` from any folder. `--version` works too
 
 ## Find it, download it, check the version
 
-Run `loom` or `loomstore` on its own to open the menu. Use the arrow keys to move, Enter to choose, and Esc to go back. If you already know what you want to do, run the command directly to open that screen. Confirmation, progress, and results stay in the menu. `version` and `help` print plain text.
+Run `loom` or `loomstore` on its own to open the menu. Use the arrow keys to move, Enter to choose, and Esc to go back. If you already know what you want to do, run the command directly to open that screen. Confirmation, progress, and results stay in the menu. `version` and `help` print plain text. If you pipe a command into another program, it keeps its text output. Installing a Telegram build still needs an interactive terminal so you can confirm it.
 
 ~~~sh
 loomstore search
@@ -72,7 +72,7 @@ loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
 - **`download`** saves the file under its original name. Without `--output-dir`, it goes into your current folder. Pick an existing folder on a filesystem that supports hard links, such as APFS. If there’s already a file with that name, it stays put. The add-on’s catalog page shows what to do with the file in Telegram.
 - **`outdated`** takes the versions you use as `slug=version` pairs. It shows the add-ons that have a newer version in the catalog. For example, `1.10` is newer than `1.9`, and `v1.0` is the same as `1.0.0`. The command exits successfully when it finds updates.
 
-Put flags before the search query, slug, or version list.
+Put flags before the search query, slug, or version list. While a file is downloading, the bar shows how much you’ve got, the total size when it’s known, the speed, and roughly how long is left.
 
 ## Update Telegram itself
 
@@ -87,7 +87,7 @@ loom update-telegram --app "/Applications/Telegram.app"
 
 ### Pick another Telegram build
 
-Choose **Choose a Telegram version** in the menu, or list the builds with `rollback-telegram --list`. Pass a version or build number to install it. If several builds share a version, use the build number to pick the exact one. You’ll get the same confirmation prompt before anything is downloaded. The list comes from your installed channel, so you can only install builds that Telegram still lists and serves there.
+Choose **Choose a Telegram version** in the menu, or list the builds with `loom rollback-telegram --list`. Pass a version or build number to install it. If several builds share a version, use the build number to pick the exact one. You’ll get the same confirmation prompt before anything is downloaded. The list comes from your installed channel, so you can only install builds that Telegram still lists and serves there.
 
 ~~~sh
 loom rollback-telegram --list
@@ -105,18 +105,19 @@ The test build uses `http://127.0.0.1:3002` by default, and the release build us
 | `make release-test` | Builds both Mac test binaries and writes the checksums to `bin/test/` |
 | `make release-prod` | Builds both Mac release binaries and writes the checksums to `bin/prod/` |
 
-To publish a release, set the version in [src/main.go](src/main.go), then push a matching tag such as `v0.1.0`. GitHub Actions runs the checks and publishes the release binaries with their checksums. Once the latest release is published, the workflow refreshes the Homebrew formula in the default branch. If you’re building a release binary for a fork, you can set its update source with `make release-prod RELEASE_REPO=owner/repo`.
+## Where the code lives
 
-## Source layout
+Start with [src/main.go](src/main.go) if you want to see how the program starts. [internal/cli](internal/cli) reads the command and passes it to the right package. Change the menu or a screen in [internal/tui](internal/tui). Those screens call the same commands you can run directly.
 
-- [src/main.go](src/main.go) starts the application and selects terminal or text output. [internal/cli](internal/cli) handles command arguments and calls the feature packages.
-- [internal/catalog](internal/catalog) handles LoomStore search, downloads, and add-on versions. [internal/telegram](internal/telegram) handles finding, updating, and rolling back Telegram on macOS.
-- [internal/tui](internal/tui) handles the terminal screens and takes its actions from the CLI package. [internal/transfer](internal/transfer) reports download progress to both interfaces.
-- [internal/install](internal/install) installs the executable and aliases. [internal/github](internal/github) checks and applies CLI updates. [internal/version](internal/version) shares version ordering across features.
+- [internal/catalog](internal/catalog) talks to LoomStore. [internal/telegram](internal/telegram) finds the Mac app and handles Telegram updates and rollbacks.
+- [internal/install](internal/install) sets up the executable and the alias. [internal/github](internal/github) checks and installs updates to the CLI itself.
+- [internal/transfer](internal/transfer) tracks file downloads. [internal/version](internal/version) compares versions wherever the CLI needs to decide which one is newer.
+
+If you’re preparing a release, set the version in [src/main.go](src/main.go) and push a matching `vX.Y.Z` tag. GitHub Actions checks the code, publishes both Mac binaries and their SHA-256 checksums, and updates the Homebrew formula. For a fork, you can change the update source with `make release-prod RELEASE_REPO=owner/repo`.
 
 ## How the CLI updates itself
 
-When you run a command in a standalone release build, the CLI also checks GitHub Releases. If there’s a newer version, it downloads the right file for your Mac, checks its SHA-256 checksum, and replaces the executable. You’ll see what happened at the bottom of the output. The new version runs the next time you use the CLI.
+When you run `search`, `download`, or `outdated` in a standalone release build, the CLI also checks GitHub Releases. If there’s a newer version, it downloads the right file for your Mac, checks its SHA-256 checksum, and replaces the executable. You’ll see what happened at the bottom of the output. The new version runs the next time you use the CLI.
 
 The CLI needs write access to the folder where it lives to replace the file. Test builds and commands run with `--env local` skip the check. To turn it off in a release build, run the command with `LOOMSTORE_NO_UPDATE_CHECK=1`.
 
