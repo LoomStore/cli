@@ -6,19 +6,46 @@
 
 LoomStore CLI 现在能做三件事：去 [LoomStore](https://loomstore.com) 找扩展，把文件下载下来，或者看看你已经在用的扩展有没有新版本。
 
-## 怎么开始
+## 怎么安装
 
-去 [发布页面](https://github.com/LoomStore/cli/releases) 选适合你这台 Mac 的文件。Apple 芯片机型用 `loomstore-darwin-arm64`，Intel 机型用 `loomstore-darwin-amd64`。下载后就可以运行，不用装 Go。
+不管用哪种方式安装，主命令都是 `loomstore`。想少敲几个字，就用 `loom`，它们运行的是同一个程序。
 
-以 Apple 芯片机型为例，在存放下载文件的目录里运行这几条命令。
+### 用 Homebrew 安装（推荐）
+
+如果你已经在用 Homebrew，从这里开始就好。首个版本发布后，下面两条命令就能装上适合你这台 Mac 的版本。装好后，两个命令都能从 Homebrew 的 `PATH` 里找到。
+
+~~~sh
+brew tap loomstore/cli https://github.com/LoomStore/cli.git
+brew install loomstore/cli/loomstore
+~~~
+
+以后有新版，运行 `brew upgrade loomstore/cli/loomstore` 就能更新。
+
+### 下载编译好的程序
+
+去 [GitHub Releases](https://github.com/LoomStore/cli/releases) 拿适合你这台 Mac 的文件。Apple 芯片机型用 `loomstore-darwin-arm64`，Intel 机型用 `loomstore-darwin-amd64`。以 Apple 芯片机型为例，在保存文件的目录里运行下面两条命令。
 
 ~~~sh
 chmod +x loomstore-darwin-arm64
-mv -i loomstore-darwin-arm64 loomstore
-./loomstore search
+./loomstore-darwin-arm64 install
 ~~~
 
-想自己编译的话，用 Go 1.24 或更新版本。`make build-prod` 会生成 `./bin/loomstore-prod`，`make build-test` 会生成 `./bin/loomstore`。
+安装程序会把 `loomstore` 和它的短别名 `loom` 放到 `~/.local/bin`。如果你用 zsh 或 Bash，它也会自动把这个目录加到 `PATH`。重新打开终端，随便找个目录试试 `loom --version`。下次想重新安装，直接运行 `loom install` 就行。如果用的是其他 Shell，请把 `~/.local/bin` 手动加到它的 `PATH`。
+
+### 自己从源码编译
+
+如果你已经拿到源码，也装了 Go 1.24 或更新版本，就在项目目录运行：
+
+~~~sh
+make build-prod
+./bin/loomstore-prod install
+~~~
+
+后面的安装过程跟下载版一样。如果 `~/.local/bin` 已经在 `PATH` 里，又不想改 Shell 设置，直接用 `make install` 就能把两个命令放进去。要用本地 API 的话，`make build-test` 会生成 `./bin/loomstore`。
+
+## 查看已安装的版本
+
+在任意目录运行 `loomstore version` 或 `loom version` 就能看到当前版本，`--version` 也可以。括号里的数字是本次构建包含的 Git 提交数量。如果构建时没有 Git 历史记录，就显示 `(0)`。
 
 ## 找扩展、下文件、查版本
 
@@ -50,7 +77,7 @@ mv -i loomstore-darwin-arm64 loomstore
 
 ## CLI 自己怎么更新
 
-用发布版运行命令时，CLI 会顺便去 GitHub 看看有没有新版本。有的话，它会下载适合你这台 Mac 的文件，核对 SHA-256，再替换当前的程序。结果会显示在输出的最后，下次运行就是新版本了。
+用手动下载的发布版运行命令时，CLI 会顺便去 GitHub 看看有没有新版本。有的话，它会下载适合你这台 Mac 的文件，核对 SHA-256，再替换当前的程序。结果会显示在输出的最后，下次运行就是新版本了。
 
 要替换文件，CLI 得有权限写入程序所在的目录。测试版和加了 `--env local` 的命令会跳过检查。如果想在发布版里关掉检查，运行命令时设置 `LOOMSTORE_NO_UPDATE_CHECK=1` 就行。
 

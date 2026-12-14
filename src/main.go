@@ -17,15 +17,19 @@ import (
 
 const version = "0.1.0"
 
+var buildNumber = "0"
 var defaultEnv = "local"
 var releaseRepo string
 
 const help = `LoomStoreCLI searches the LoomStore catalog and downloads published add-ons.
+loom is a short alias for loomstore.
 
 Usage:
   loomstore search   [--env local|prod] [--type all|plugin|design] [--lang en|ru] [--limit N] [query...]
   loomstore download [--env local|prod] [--output-dir DIR] <slug>
   loomstore outdated [--env local|prod] <slug=version>...
+  loomstore install
+  loomstore version
   loomstore --version
 
 Flags precede positional arguments. The default environment is %s.
@@ -68,8 +72,10 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 		_, err := fmt.Fprintf(out, help, defaultEnv)
 		return err
 	case "--version", "version":
-		_, err := fmt.Fprintf(out, "loomstore %s\n", version)
+		_, err := fmt.Fprintf(out, "loomstore %s (%s)\n", version, buildNumber)
 		return err
+	case "install":
+		return runInstall(args[1:], out, stderr)
 	case "search", "download", "outdated":
 	default:
 		return fmt.Errorf("unknown command %q (see loomstore --help)", command)

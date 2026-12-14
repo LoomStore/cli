@@ -6,19 +6,46 @@
 
 LoomStore CLI does three things. You can look up an add-on in [LoomStore](https://loomstore.com), download it, or see if there’s a newer version of one you already use.
 
-## Get it running
+## Installing LoomStore CLI
 
-Pick the file for your Mac on the [releases page](https://github.com/LoomStore/cli/releases). Use `loomstore-darwin-arm64` for Apple Silicon or `loomstore-darwin-amd64` for Intel. Once you have the file, you can run it without Go.
+Whichever way you install it, the main command is `loomstore`. `loom` is a short alias for the same program.
 
-Here’s how to start the Apple Silicon build from the folder where you saved it.
+### Homebrew (recommended)
+
+If you already use Homebrew, start here. Once the first release is out, these two commands will install the right build for your Mac and put both names on your `PATH`.
+
+~~~sh
+brew tap loomstore/cli https://github.com/LoomStore/cli.git
+brew install loomstore/cli/loomstore
+~~~
+
+When a new version comes out, run `brew upgrade loomstore/cli/loomstore`.
+
+### Download the binary
+
+Pick the file for your Mac from [GitHub Releases](https://github.com/LoomStore/cli/releases). Use `loomstore-darwin-arm64` for Apple Silicon or `loomstore-darwin-amd64` for Intel. Here’s the first run for Apple Silicon, from the folder where you saved the file.
 
 ~~~sh
 chmod +x loomstore-darwin-arm64
-mv -i loomstore-darwin-arm64 loomstore
-./loomstore search
+./loomstore-darwin-arm64 install
 ~~~
 
-Building it yourself? Use Go 1.24 or newer. `make build-prod` gives you `./bin/loomstore-prod`, and `make build-test` gives you `./bin/loomstore`.
+The installer puts `loomstore` and the `loom` alias in `~/.local/bin`. For zsh and Bash, it adds that folder to your `PATH` in the shell startup file. Open a new terminal and try `loom --version` from any folder. From then on, you can rerun the installer with `loom install`. If you use another shell, add `~/.local/bin` to its `PATH` yourself.
+
+### Build it yourself
+
+If you have the source and Go 1.24 or newer, run these from the repository.
+
+~~~sh
+make build-prod
+./bin/loomstore-prod install
+~~~
+
+That runs the same installer as the downloaded binary. If `~/.local/bin` is already on your `PATH` and you don’t want to touch your shell settings, `make install` just puts the two commands there. For local API work, `make build-test` gives you `./bin/loomstore`.
+
+## Check the installed version
+
+Run `loomstore version` or `loom version` from any folder. `--version` works too. The number in parentheses is the count of Git commits included in that build. A build without Git history shows `(0)`.
 
 ## Find it, download it, check the version
 
@@ -48,11 +75,11 @@ The test build uses `http://127.0.0.1:3002` by default, and the release build us
 | `make release-test` | Builds both Mac test binaries and writes the checksums to `bin/test/` |
 | `make release-prod` | Builds both Mac release binaries and writes the checksums to `bin/prod/` |
 
-To publish a release, set the version in [src/main.go](src/main.go), then push a matching tag such as `v0.1.0`. GitHub Actions runs the checks and publishes the release binaries with their checksums. If you’re building a release binary for a fork, you can set its update source with `make release-prod RELEASE_REPO=owner/repo`.
+To publish a release, set the version in [src/main.go](src/main.go), then push a matching tag such as `v0.1.0`. GitHub Actions runs the checks and publishes the release binaries with their checksums. Once the latest release is published, the workflow refreshes the Homebrew formula in the default branch. If you’re building a release binary for a fork, you can set its update source with `make release-prod RELEASE_REPO=owner/repo`.
 
 ## How the CLI updates itself
 
-When you run a command in the release build, the CLI also checks GitHub Releases. If there’s a newer version, it downloads the right file for your Mac, checks its SHA-256 checksum, and replaces the executable. You’ll see what happened at the bottom of the output. The new version runs the next time you use the CLI.
+When you run a command in a standalone release build, the CLI also checks GitHub Releases. If there’s a newer version, it downloads the right file for your Mac, checks its SHA-256 checksum, and replaces the executable. You’ll see what happened at the bottom of the output. The new version runs the next time you use the CLI.
 
 The CLI needs write access to the folder where it lives to replace the file. Test builds and commands run with `--env local` skip the check. To turn it off in a release build, run the command with `LOOMSTORE_NO_UPDATE_CHECK=1`.
 

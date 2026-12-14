@@ -1,12 +1,14 @@
 GO ?= go
 BIN_DIR ?= bin
+INSTALL_DIR ?= $(HOME)/.local/bin
 RELEASE_REPO ?= LoomStore/cli
+BUILD_NUMBER ?= $(shell git rev-list --count HEAD 2>/dev/null || printf 0)
 BUILD_FLAGS := -trimpath -buildvcs=false -mod=readonly
 BUILD_ENV := GOENV=off GOWORK=off GOFLAGS= GOTOOLCHAIN=local GOEXPERIMENT= CGO_ENABLED=0
-LOCAL_FLAGS := -ldflags="-s -w"
-PROD_FLAGS := -ldflags="-s -w -X main.defaultEnv=prod -X main.releaseRepo=$(RELEASE_REPO)"
+LOCAL_FLAGS := -ldflags="-s -w -X main.buildNumber=$(BUILD_NUMBER)"
+PROD_FLAGS := -ldflags="-s -w -X main.buildNumber=$(BUILD_NUMBER) -X main.defaultEnv=prod -X main.releaseRepo=$(RELEASE_REPO)"
 
-.PHONY: all help build build-test build-prod build-arm64 build-amd64 release release-test release-prod smoke test vet fmt fmt-check check
+.PHONY: all help build build-test build-prod build-arm64 build-amd64 release release-test release-prod install smoke test vet fmt fmt-check check
 
 all: build-test
 
@@ -15,6 +17,7 @@ help:
 		'make build-prod    Build bin/loomstore-prod with the public API by default' \
 		'make release-test  Build both macOS test binaries under bin/test/' \
 		'make release-prod Build both macOS production binaries under bin/prod/' \
+		'make install      Install loomstore and loom into ~/.local/bin' \
 		'make smoke        Smoke-test all commands against the local API' \
 		'make check        Check formatting, vet, and run tests'
 
@@ -42,6 +45,9 @@ release-prod:
 	$(BUILD_ENV) GOOS=darwin GOARCH=arm64 GOARM64=v8.0 $(GO) build $(BUILD_FLAGS) $(PROD_FLAGS) -o "$(BIN_DIR)/prod/loomstore-darwin-arm64" ./src
 	$(BUILD_ENV) GOOS=darwin GOARCH=amd64 GOAMD64=v1 $(GO) build $(BUILD_FLAGS) $(PROD_FLAGS) -o "$(BIN_DIR)/prod/loomstore-darwin-amd64" ./src
 	cd "$(BIN_DIR)/prod" && shasum -a 256 loomstore-darwin-arm64 loomstore-darwin-amd64 > checksums.txt
+
+install: build-prod
+	"$(BIN_DIR)/loomstore-prod" install --bin-dir "$(INSTALL_DIR)"
 
 smoke: build-test
 	@set -eu; tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \

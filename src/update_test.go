@@ -20,9 +20,20 @@ func TestAutomaticUpdate(t *testing.T) {
 		{"corrupt", "v99.1.0", "bad binary", "checksum mismatch"},
 		{"current", "v" + version, "", ""},
 		{"unknown", "unknown", "", ""},
+		{"homebrew", "v99.1.0", "", "brew upgrade loomstore/cli/loomstore"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			file := filepath.Join(t.TempDir(), "loomstore")
+			dir := t.TempDir()
+			if test.name == "homebrew" {
+				if err := os.WriteFile(filepath.Join(dir, "INSTALL_RECEIPT.json"), []byte("{}"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bin := filepath.Join(dir, "bin")
+			if err := os.Mkdir(bin, 0755); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(bin, "loomstore")
 			if err := os.WriteFile(file, []byte("old binary"), 0755); err != nil {
 				t.Fatal(err)
 			}
@@ -33,6 +44,9 @@ func TestAutomaticUpdate(t *testing.T) {
 				case "https://api.github.com/repos/LoomStore/cli/releases/latest":
 					return testResponse(req, 200, fmt.Sprintf(`{"tag_name":%q}`, test.tag)), nil
 				case base + "checksums.txt":
+					if test.name == "homebrew" {
+						t.Fatal("Homebrew install attempted a self-update")
+					}
 					return testResponse(req, 200, fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte("new binary")), asset)), nil
 				case base + asset:
 					return testResponse(req, 200, test.artifact), nil

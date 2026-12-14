@@ -5,6 +5,10 @@ on:
     tags:
       - 'v*'
 
+concurrency:
+  group: loomstore-release
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -13,6 +17,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -31,10 +37,45 @@ jobs:
           file bin/prod/loomstore-darwin-arm64 bin/prod/loomstore-darwin-amd64
           cd bin/prod
           shasum -a 256 -c checksums.txt
+      - name: Generate Homebrew formula
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          ./scripts/homebrew-formula.sh "$GITHUB_REPOSITORY" "$TAG" bin/prod/checksums.txt > "$RUNNER_TEMP/loomstore.rb"
+          ruby -c "$RUNNER_TEMP/loomstore.rb"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --verify-tag --generate-notes \
-            bin/prod/loomstore-darwin-arm64 bin/prod/loomstore-darwin-amd64 bin/prod/checksums.txt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --generate-notes \
+              bin/prod/loomstore-darwin-arm64 bin/prod/loomstore-darwin-amd64 bin/prod/checksums.txt
+          fi
+          # A retried job must use the checksums of the already published assets.
+          gh release download "$TAG" --pattern checksums.txt --output "$RUNNER_TEMP/release-checksums.txt" --clobber
+          ./scripts/homebrew-formula.sh "$GITHUB_REPOSITORY" "$TAG" "$RUNNER_TEMP/release-checksums.txt" > "$RUNNER_TEMP/loomstore.rb"
+      - name: Update Homebrew tap on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          latest="$(gh release view --json tagName --jq .tagName)"
+          if [[ "$latest" != "$TAG" ]]; then
+            echo "The tap follows the latest GitHub release ($latest)."
+            exit 0
+          fi
+
+          git fetch origin "$DEFAULT_BRANCH"
+          git switch --detach FETCH_HEAD
+          mkdir -p Formula
+          cp "$RUNNER_TEMP/loomstore.rb" Formula/loomstore.rb
+          git add Formula/loomstore.rb
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Update Homebrew formula to $TAG"
+          git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"

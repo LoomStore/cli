@@ -82,6 +82,11 @@ func updateNotice(ctx context.Context, client, downloader *http.Client, repo, ex
 	if err != nil || currentErr != nil || latest.compare(current) <= 0 {
 		return ""
 	}
+	// Homebrew writes a receipt next to the bin directory in each installed keg.
+	keg := filepath.Dir(filepath.Dir(executable))
+	if _, err := os.Stat(filepath.Join(keg, "INSTALL_RECEIPT.json")); err == nil {
+		return fmt.Sprintf("\nLoomStoreCLI %s is available. Update with brew upgrade loomstore/cli/loomstore.", release.Tag)
+	}
 	asset := "loomstore-darwin-" + runtime.GOARCH
 	base := "https://github.com/" + repo + "/releases/download/" + url.PathEscape(release.Tag) + "/"
 	if err := installUpdate(ctx, downloader, base, asset, executable); err != nil {
