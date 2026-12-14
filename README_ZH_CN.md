@@ -1,0 +1,57 @@
+<div align="center">
+  <h1>LoomStore CLI</h1>
+  <p><strong>在终端里找 Telegram Loom 扩展</strong></p>
+  <p><a href="README.md">English</a> · <a href="README_RU.md">Русский</a> · <a href="README_UK.md">Українська</a> · <a href="README_ZH_CN.md">简体中文</a></p>
+</div>
+
+LoomStore CLI 现在能做三件事：去 [LoomStore](https://loomstore.com) 找扩展，把文件下载下来，或者看看你已经在用的扩展有没有新版本。
+
+## 怎么开始
+
+去 [发布页面](https://github.com/LoomStore/cli/releases) 选适合你这台 Mac 的文件。Apple 芯片机型用 `loomstore-darwin-arm64`，Intel 机型用 `loomstore-darwin-amd64`。下载后就可以运行，不用装 Go。
+
+以 Apple 芯片机型为例，在存放下载文件的目录里运行这几条命令。
+
+~~~sh
+chmod +x loomstore-darwin-arm64
+mv -i loomstore-darwin-arm64 loomstore
+./loomstore search
+~~~
+
+想自己编译的话，用 Go 1.24 或更新版本。`make build-prod` 会生成 `./bin/loomstore-prod`，`make build-test` 会生成 `./bin/loomstore`。
+
+## 找扩展、下文件、查版本
+
+~~~sh
+./loomstore search
+./loomstore search --type design
+./loomstore download --output-dir ~/Downloads SLUG
+./loomstore outdated SLUG=1.2.9 OTHER-SLUG=0.9
+~~~
+
+- **`search`** 会列出扩展。已经知道名字的话，输入全名或其中一部分就能缩小范围。默认最多显示 20 条，想多看一些可以加上 `--limit`。结果里有一项叫 slug，它是扩展的短标识，后面两条命令就用它。
+- **`download`** 会用原来的文件名保存下载内容。没指定 `--output-dir` 时，文件就在当前目录里。要换目录的话，选一个已经存在的目录，所在文件系统得支持硬链接，比如 APFS。有同名文件时，CLI 会保留原来的文件。下载完怎么在 Telegram 里用，可以看扩展在目录里的说明。
+- **`outdated`** 接受 `slug=版本`，填你现在用的版本就行。结果只列出目录里有新版本的扩展。比如 `1.10` 比 `1.9` 新，而 `v1.0` 和 `1.0.0` 算同一个版本。查到更新时，命令也会正常退出。
+
+选项放在搜索词、slug 或版本列表前面。
+
+**更新 Telegram 本身（计划中）。** 我们想给 Mac 加一条单独的命令，在 Telegram 自带的更新功能报错时，也能把应用更新到新版本。
+
+## 如果你在本地跑 LoomStore
+
+测试版默认连到 `http://127.0.0.1:3002`，发布版默认连到 `https://loomstore.com`。想临时切换，可以加上 `--env local` 或 `--env prod`。本地模式只访问你自己的服务器。如果扩展文件放在 GitHub 上，下载时就用 prod 模式。
+
+| 命令 | 用途 |
+| --- | --- |
+| `make check` | 检查格式，运行 Go vet 和测试 |
+| `make smoke` | 在本地 API 上试一下搜索、下载和版本检查 |
+| `make release-test` | 编译两种架构的 Mac 测试版，把校验值写到 `bin/test/` |
+| `make release-prod` | 编译两种架构的 Mac 发布版，把校验值写到 `bin/prod/` |
+
+## CLI 自己怎么更新
+
+用发布版运行命令时，CLI 会顺便去 GitHub 看看有没有新版本。有的话，它会下载适合你这台 Mac 的文件，核对 SHA-256，再替换当前的程序。结果会显示在输出的最后，下次运行就是新版本了。
+
+要替换文件，CLI 得有权限写入程序所在的目录。测试版和加了 `--env local` 的命令会跳过检查。如果想在发布版里关掉检查，运行命令时设置 `LOOMSTORE_NO_UPDATE_CHECK=1` 就行。
+
+编译和发布的细节在[英文 README](README.md)里。项目采用 [MIT 许可证](LICENSE)。
